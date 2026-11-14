@@ -1,5 +1,6 @@
 // Input validation shared by the routes. Every check runs on the server.
 const { CATEGORIES, TRANSMISSIONS } = require('./db');
+const { localDate } = require('./dates');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,7 +67,7 @@ function validateCar(body, locationIds) {
   return { data, errors };
 }
 
-function validateSearch(query, today = new Date().toISOString().slice(0, 10)) {
+function validateSearch(query, today = localDate()) {
   const cats = [].concat(query.category || []).map(String).filter((c) => CATEGORIES.includes(c));
   const data = {
     location_id: Number(query.location_id),

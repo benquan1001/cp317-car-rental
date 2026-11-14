@@ -3,6 +3,7 @@ const request = require('supertest');
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
 const { seed } = require('../scripts/seed');
+const { localDate } = require('../src/dates');
 
 function makeApp(opts = {}) {
   const db = opts.db || openDb(opts.dbFile || ':memory:');
@@ -29,7 +30,7 @@ async function loginAs(app, email, password) {
   return { agent, res };
 }
 
-const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const day = (n) => localDate(n);
 const ACCOUNTS = {
   customer: ['customer@carrental.test', 'Customer123!'],
   customer2: ['taylor@carrental.test', 'Customer123!'],

@@ -3,6 +3,7 @@
 const fs = require('fs');
 const { openDb } = require('../src/db');
 const { hashPassword } = require('../src/auth');
+const { localDate } = require('../src/dates');
 
 function seed(db, { extraCars = 0 } = {}) {
   db.exec('DELETE FROM sessions; DELETE FROM reservations; DELETE FROM cars; DELETE FROM users;');
@@ -38,7 +39,7 @@ function seed(db, { extraCars = 0 } = {}) {
   for (const c of fleet) addCar.run(...c.slice(0, 8), loc[c[8]]);
 
   // A few bookings so search has something to exclude (dates relative to today)
-  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = (n) => localDate(n);
   const carId = (plate) => db.prepare('SELECT id FROM cars WHERE plate = ?').get(plate).id;
   const rateOf = db.prepare('SELECT daily_rate FROM cars WHERE id = ?');
   const insRes = db.prepare(`INSERT INTO reservations (car_id, customer_id, pickup_date, return_date, status, total_price, picked_up_at, returned_at)

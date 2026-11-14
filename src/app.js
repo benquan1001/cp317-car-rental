@@ -11,6 +11,7 @@ const { searchAvailableCars, daysBetween } = require('./search');
 const { SqliteSessionStore } = require('./sessionStore');
 const { csrfProtection } = require('./csrf');
 const R = require('./reservations');
+const { localDate } = require('./dates');
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // ACC-2: idle sessions end after 30 minutes
 
@@ -201,7 +202,7 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
 
   /* ---------- UI-5 View Car Details ---------- */
   const customerOnly = requireRole('customer');
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => localDate();
 
   function detailsPage(req, res, status = 200, error = null) {
     const car = db.prepare(`SELECT c.*, l.name AS location FROM cars c JOIN locations l ON l.id = c.location_id
