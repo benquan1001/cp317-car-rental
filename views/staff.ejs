@@ -15,6 +15,7 @@
     <p class="hint">Staff and manager accounts can only be created here, never through public sign-up.</p>
     <%- include('partials/errors', { errors }) %>
     <form method="post" action="/manager/staff" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <div class="row">
         <div><label for="first_name">First name</label><input id="first_name" name="first_name" value="<%= values.first_name || '' %>" required></div>
         <div><label for="last_name">Last name</label><input id="last_name" name="last_name" value="<%= values.last_name || '' %>" required></div>

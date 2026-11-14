@@ -42,7 +42,7 @@
           <div class="price">
             <strong>$<%= c.daily_rate.toFixed(2) %>/day</strong>
             <span class="hint">$<%= (c.daily_rate * days).toFixed(2) %> total</span>
-            <span class="soon btn small" title="Car details and booking are built in Sprint 2">Details (Sprint 2)</span>
+            <a class="btn small" href="/cars/<%= c.id %>?pickup=<%= data.pickup %>&amp;return=<%= data.ret %>">View details<span class="sr-only"> for <%= c.make %> <%= c.model %></span></a>
           </div>
         </li>
       <% }) %>

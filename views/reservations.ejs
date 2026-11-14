@@ -1,0 +1,36 @@
+<%- include('partials/header') %>
+<h1>My Reservations</h1>
+<p class="tabs" role="navigation" aria-label="Reservation filter">
+  <a href="/reservations" <%- tab === 'upcoming' ? 'aria-current="page"' : '' %>>Upcoming (<%= counts.upcoming %>)</a>
+  <a href="/reservations?tab=past" <%- tab === 'past' ? 'aria-current="page"' : '' %>>Past (<%= counts.past %>)</a>
+</p>
+<table class="grid">
+  <caption class="sr-only"><%= tab === 'past' ? 'Past' : 'Upcoming' %> reservations</caption>
+  <thead><tr><th scope="col">Reservation</th><th scope="col">Car</th><th scope="col">Pickup</th><th scope="col">Return</th><th scope="col">Total</th><th scope="col">Status</th><% if (tab === 'upcoming') { %><th scope="col"><span class="sr-only">Actions</span></th><% } %></tr></thead>
+  <tbody>
+  <% if (!rows.length) { %><tr><td colspan="7"><%= tab === 'past' ? 'No past rentals yet.' : 'No upcoming reservations.' %> <a href="/search">Find a car</a></td></tr><% } %>
+  <% rows.forEach(function (r) { %>
+    <tr class="<%= r.id === highlight ? 'new' : '' %>">
+      <td><%= resNumber(r.id) %></td>
+      <td><%= r.year %> <%= r.make %> <%= r.model %><br><span class="hint"><%= r.category %> &middot; <%= r.location %></span></td>
+      <td><%= r.pickup_date %></td><td><%= r.return_date %></td>
+      <td>$<%= Number(r.total_price || 0).toFixed(2) %></td>
+      <td><span class="status s-<%= r.status %>"><%= statusLabel[r.status] %></span></td>
+      <% if (tab === 'upcoming') { %>
+      <td class="actions">
+        <% if (canChange(r)) { %>
+          <a class="btn small secondary" href="/reservations/<%= r.id %>/edit">Modify<span class="sr-only"> <%= resNumber(r.id) %></span></a>
+          <form method="post" action="/reservations/<%= r.id %>/cancel" onsubmit="return confirm('Cancel <%= resNumber(r.id) %>?')">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn small secondary" type="submit">Cancel<span class="sr-only"> <%= resNumber(r.id) %></span></button>
+          </form>
+        <% } else if (r.status === 'confirmed') { %>
+          <span class="hint">Within 24 h of pickup</span>
+        <% } %>
+      </td>
+      <% } %>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+<%- include('partials/footer') %>

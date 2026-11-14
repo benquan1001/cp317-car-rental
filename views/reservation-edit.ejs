@@ -1,0 +1,22 @@
+<%- include('partials/header') %>
+<section class="card narrow">
+  <h1>Change <%= resNumber(r.id) %></h1>
+  <p><%= r.year %> <%= r.make %> <%= r.model %> &middot; <%= r.location %><br>
+     <span class="hint">Currently <%= r.pickup_date %> to <%= r.return_date %> &middot; $<%= Number(r.total_price || 0).toFixed(2) %></span></p>
+  <%- include('partials/errors', { errors }) %>
+  <% if (changeable) { %>
+  <form method="post" action="/reservations/<%= r.id %>/edit" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="row">
+      <div><label for="pickup">New pickup date</label><input id="pickup" name="pickup" type="date" value="<%= values.pickup %>" required></div>
+      <div><label for="return">New return date</label><input id="return" name="return" type="date" value="<%= values.ret %>" required></div>
+    </div>
+    <p class="hint">We check that this car is free for the new dates before saving. The total updates to the new length.</p>
+    <button class="btn" type="submit">Check availability &amp; save</button>
+    <a class="link" href="/reservations">Back</a>
+  </form>
+  <% } else { %>
+    <a class="btn secondary" href="/reservations">Back to My Reservations</a>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

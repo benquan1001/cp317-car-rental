@@ -1,0 +1,63 @@
+<%- include('partials/header') %>
+<h1>Pickups &amp; Returns</h1>
+<p class="hint">Today is <%= today %>. Check the customer&rsquo;s physical licence against the number shown before handing over keys.</p>
+
+<h2>Ready for pickup</h2>
+<table class="grid">
+  <caption class="sr-only">Reservations ready for pickup</caption>
+  <thead><tr><th scope="col">Reservation</th><th scope="col">Customer</th><th scope="col">Licence</th><th scope="col">Car</th><th scope="col">Dates</th><th scope="col">Pickup note</th></tr></thead>
+  <tbody>
+  <% if (!due.length) { %><tr><td colspan="6">No pickups due.</td></tr><% } %>
+  <% due.forEach(function (r) { %>
+    <tr>
+      <td><%= resNumber(r.id) %></td><td><%= r.first_name %> <%= r.last_name %></td><td><%= r.licence_no %></td>
+      <td><%= r.make %> <%= r.model %> (<%= r.plate %>)</td><td><%= r.pickup_date %> &rarr; <%= r.return_date %></td>
+      <td>
+        <form method="post" action="/staff/reservations/<%= r.id %>/pickup" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="sr-only" for="pn-<%= r.id %>">Pickup note for <%= resNumber(r.id) %></label>
+          <input id="pn-<%= r.id %>" name="note" placeholder="Optional note">
+          <button class="btn small" type="submit">Mark picked up</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+
+<h2>Out on rental</h2>
+<table class="grid">
+  <caption class="sr-only">Cars currently out on rental</caption>
+  <thead><tr><th scope="col">Reservation</th><th scope="col">Customer</th><th scope="col">Car</th><th scope="col">Due back</th><th scope="col">Return condition note</th></tr></thead>
+  <tbody>
+  <% if (!out.length) { %><tr><td colspan="5">No cars are out right now.</td></tr><% } %>
+  <% out.forEach(function (r) { %>
+    <tr>
+      <td><%= resNumber(r.id) %></td><td><%= r.first_name %> <%= r.last_name %></td>
+      <td><%= r.make %> <%= r.model %> (<%= r.plate %>)</td>
+      <td><%= r.return_date %><% if (r.return_date < today) { %> <strong class="late">late</strong><% } %></td>
+      <td>
+        <form method="post" action="/staff/reservations/<%= r.id %>/return" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="sr-only" for="rn-<%= r.id %>">Return note for <%= resNumber(r.id) %></label>
+          <input id="rn-<%= r.id %>" name="note" placeholder="Optional condition note">
+          <button class="btn small" type="submit">Mark returned</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+
+<h2>Coming up (next 7 days)</h2>
+<table class="grid">
+  <caption class="sr-only">Upcoming pickups</caption>
+  <thead><tr><th scope="col">Reservation</th><th scope="col">Customer</th><th scope="col">Car</th><th scope="col">Pickup</th></tr></thead>
+  <tbody>
+  <% if (!soon.length) { %><tr><td colspan="4">Nothing scheduled.</td></tr><% } %>
+  <% soon.forEach(function (r) { %>
+    <tr><td><%= resNumber(r.id) %></td><td><%= r.first_name %> <%= r.last_name %></td><td><%= r.make %> <%= r.model %> (<%= r.plate %>)</td><td><%= r.pickup_date %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<%- include('partials/footer') %>

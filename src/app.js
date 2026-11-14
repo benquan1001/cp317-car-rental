@@ -8,6 +8,9 @@ const {
 } = require('./auth');
 const { validateRegistration, validateStaff, validateCar, validateSearch } = require('./validate');
 const { searchAvailableCars, daysBetween } = require('./search');
+const { SqliteSessionStore } = require('./sessionStore');
+const { csrfProtection } = require('./csrf');
+const R = require('./reservations');
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // ACC-2: idle sessions end after 30 minutes
 
@@ -24,6 +27,7 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
     resave: false,
     saveUninitialized: false,
     rolling: true, // each request resets the idle timer
+    store: new SqliteSessionStore(db, { defaultTtlMs: idleMs }),
     cookie: { httpOnly: true, sameSite: 'lax', maxAge: idleMs },
   }));
 
@@ -33,8 +37,11 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
     res.locals.flash = req.session.flash || null;
     delete req.session.flash;
     res.locals.path = req.path;
+    res.locals.resNumber = R.number;
+    res.locals.statusLabel = R.STATUS_LABEL;
     next();
   });
+  app.use(csrfProtection); // checks every POST, after the view locals are ready
   const flash = (req, msg) => { req.session.flash = msg; };
   const locations = () => db.prepare('SELECT * FROM locations ORDER BY name').all();
 
@@ -189,6 +196,135 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
       .run(data.first_name, data.last_name, data.email, hashPassword(data.password), data.role);
     flash(req, `${data.role === 'manager' ? 'Manager' : 'Staff'} account created for ${data.email}.`);
     res.redirect('/manager/staff');
+  });
+
+
+  /* ---------- UI-5 View Car Details ---------- */
+  const customerOnly = requireRole('customer');
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  function detailsPage(req, res, status = 200, error = null) {
+    const car = db.prepare(`SELECT c.*, l.name AS location FROM cars c JOIN locations l ON l.id = c.location_id
+                            WHERE c.id = ? AND c.status = 'active'`).get(Number(req.params.id || req.body.car_id));
+    if (!car) return res.status(404).render('notfound', { title: 'Not found' });
+    const src = req.method === 'POST' ? req.body : req.query;
+    const { data, errors } = validateSearch({ location_id: car.location_id, pickup: src.pickup, return: src.return });
+    const datesOk = !errors.length;
+    const days = datesOk ? daysBetween(data.pickup, data.ret) : 0;
+    const available = datesOk && R.isAvailable(db, car.id, data.pickup, data.ret);
+    res.status(status).render('car', { title: `${car.make} ${car.model}`, car, data, errors: src.pickup ? errors : [], datesOk, days, available, error });
+  }
+
+  app.get('/cars/:id', customerOnly, (req, res) => detailsPage(req, res));
+
+  /* ---------- UI-2 Reserve Car ---------- */
+  app.post('/reservations', customerOnly, (req, res) => {
+    const carId = Number(req.body.car_id);
+    const { data, errors } = validateSearch({ location_id: 1, pickup: req.body.pickup, return: req.body.return });
+    req.params.id = carId;
+    if (errors.length) return detailsPage(req, res, 400);
+    try {
+      const id = R.createReservation(db, { carId, customerId: req.session.user.id, pickup: data.pickup, ret: data.ret });
+      flash(req, `Reservation ${R.number(id)} confirmed. Pay at pickup.`);
+      res.redirect(`/reservations?new=${id}`);
+    } catch (err) {
+      if (R.isBookingConflict(err)) return detailsPage(req, res, 409, 'Sorry, this car was just booked for those dates. Please pick other dates or another car.');
+      if (err.code === 'NO_CAR') return res.status(404).render('notfound', { title: 'Not found' });
+      throw err;
+    }
+  });
+
+  /* ---------- UI-4 View Rental History ---------- */
+  app.get('/reservations', customerOnly, (req, res) => {
+    const tab = req.query.tab === 'past' ? 'past' : 'upcoming';
+    const all = db.prepare(`${R.RES_SELECT} WHERE r.customer_id = ? ORDER BY r.pickup_date`).all(req.session.user.id);
+    const isUpcoming = (r) => ['confirmed', 'picked_up'].includes(r.status) && (r.return_date >= today() || r.status === 'picked_up');
+    const upcoming = all.filter(isUpcoming);
+    const past = all.filter((r) => !isUpcoming(r)).reverse();
+    res.render('reservations', {
+      title: 'My Reservations', tab, rows: tab === 'past' ? past : upcoming,
+      counts: { upcoming: upcoming.length, past: past.length },
+      canChange: (r) => R.canChange(r), highlight: Number(req.query.new) || 0,
+    });
+  });
+
+  /* ---------- UI-3 Modify or Cancel Reservation ---------- */
+  // A customer can only ever load their own reservation; anyone else's id looks like it does not exist.
+  const ownReservation = (req) => db.prepare(`${R.RES_SELECT} WHERE r.id = ? AND r.customer_id = ?`)
+    .get(Number(req.params.id), req.session.user.id);
+
+  const editPage = (res, status, r, values, errors) => res.status(status).render('reservation-edit', {
+    title: `Change ${R.number(r.id)}`, r, values, errors, changeable: R.canChange(r),
+  });
+
+  app.get('/reservations/:id/edit', customerOnly, (req, res) => {
+    const r = ownReservation(req);
+    if (!r) return res.status(404).render('notfound', { title: 'Not found' });
+    editPage(res, 200, r, { pickup: r.pickup_date, ret: r.return_date }, []);
+  });
+
+  app.post('/reservations/:id/edit', customerOnly, (req, res) => {
+    const r = ownReservation(req);
+    if (!r) return res.status(404).render('notfound', { title: 'Not found' });
+    if (!R.canChange(r)) return editPage(res, 409, r, { pickup: r.pickup_date, ret: r.return_date }, ['This reservation can no longer be changed online because pickup is less than 24 hours away.']);
+    const { data, errors } = validateSearch({ location_id: 1, pickup: req.body.pickup, return: req.body.return });
+    if (errors.length) return editPage(res, 400, r, { pickup: req.body.pickup, ret: req.body.return }, errors);
+    try {
+      R.changeDates(db, r, data.pickup, data.ret);
+    } catch (err) {
+      if (!R.isBookingConflict(err)) throw err;
+      return editPage(res, 409, r, { pickup: data.pickup, ret: data.ret }, ['This car is already booked for some of those dates. Try different dates.']);
+    }
+    flash(req, `${R.number(r.id)} moved to ${data.pickup} – ${data.ret}.`);
+    res.redirect('/reservations');
+  });
+
+  app.post('/reservations/:id/cancel', customerOnly, (req, res) => {
+    const r = ownReservation(req);
+    if (!r) return res.status(404).render('notfound', { title: 'Not found' });
+    if (!R.canChange(r)) {
+      flash(req, `${R.number(r.id)} can no longer be cancelled online because pickup is less than 24 hours away. Please call the branch.`);
+      return res.redirect('/reservations');
+    }
+    db.prepare(`UPDATE reservations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(r.id);
+    flash(req, `${R.number(r.id)} cancelled.`);
+    res.redirect('/reservations');
+  });
+
+  /* ---------- ADM-2 Record Pickup and Return (staff and managers) ---------- */
+  app.get('/staff/pickups', fleetAccess, (req, res) => {
+    const due = db.prepare(`${R.RES_SELECT} WHERE r.status = 'confirmed' AND r.pickup_date <= ? ORDER BY r.pickup_date`).all(today());
+    const soon = db.prepare(`${R.RES_SELECT} WHERE r.status = 'confirmed' AND r.pickup_date > ? AND r.pickup_date <= date(?, '+7 days') ORDER BY r.pickup_date`).all(today(), today());
+    const out = db.prepare(`${R.RES_SELECT} WHERE r.status = 'picked_up' ORDER BY r.return_date`).all();
+    res.render('pickups', { title: 'Pickups & Returns', due, soon, out, today: today() });
+  });
+
+  const staffReservation = (req, status) => db.prepare('SELECT * FROM reservations WHERE id = ? AND status = ?')
+    .get(Number(req.params.id), status);
+  const note = (v) => String(v || '').trim().slice(0, 500) || null;
+
+  app.post('/staff/reservations/:id/pickup', fleetAccess, (req, res) => {
+    const r = staffReservation(req, 'confirmed');
+    if (!r || r.pickup_date > today()) {
+      flash(req, 'That reservation is not ready for pickup.');
+      return res.redirect('/staff/pickups');
+    }
+    db.prepare(`UPDATE reservations SET status = 'picked_up', picked_up_at = datetime('now'), pickup_note = ?, updated_at = datetime('now')
+                WHERE id = ?`).run(note(req.body.note), r.id);
+    flash(req, `${R.number(r.id)} marked as picked up.`);
+    res.redirect('/staff/pickups');
+  });
+
+  app.post('/staff/reservations/:id/return', fleetAccess, (req, res) => {
+    const r = staffReservation(req, 'picked_up');
+    if (!r) {
+      flash(req, 'That car is not currently out on rental.');
+      return res.redirect('/staff/pickups');
+    }
+    db.prepare(`UPDATE reservations SET status = 'returned', returned_at = datetime('now'), return_note = ?, updated_at = datetime('now')
+                WHERE id = ?`).run(note(req.body.note), r.id);
+    flash(req, `${R.number(r.id)} returned. The car is available again.`);
+    res.redirect('/staff/pickups');
   });
 
   app.use((req, res) => res.status(404).render('notfound', { title: 'Not found' }));

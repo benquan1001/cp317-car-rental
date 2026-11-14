@@ -43,8 +43,8 @@ CREATE TABLE IF NOT EXISTS cars (
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Reservations are created through the UI in Sprint 2 (UI-2). The table exists now
--- because car search (UI-1) must exclude cars that are already booked.
+-- Reservations: created by customers (UI-2), changed or cancelled (UI-3),
+-- and moved through pickup and return by staff (ADM-2).
 CREATE TABLE IF NOT EXISTS reservations (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   car_id      INTEGER NOT NULL REFERENCES cars(id),
@@ -57,13 +57,60 @@ CREATE TABLE IF NOT EXISTS reservations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_res_car_dates ON reservations(car_id, pickup_date, return_date);
+CREATE INDEX IF NOT EXISTS idx_res_customer ON reservations(customer_id);
 CREATE INDEX IF NOT EXISTS idx_cars_search ON cars(status, location_id, category);
+
+-- Sessions live in the database so logins survive a server restart (Sprint 2 security task)
+CREATE TABLE IF NOT EXISTS sessions (
+  sid     TEXT PRIMARY KEY,
+  sess    TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+`;
+
+// Columns added in Sprint 2. ALTER TABLE keeps existing Sprint 1 databases working.
+const RESERVATION_COLUMNS = {
+  total_price: 'REAL',
+  picked_up_at: 'TEXT',
+  returned_at: 'TEXT',
+  pickup_note: 'TEXT',
+  return_note: 'TEXT',
+  updated_at: 'TEXT',
+};
+
+// Database-level guard against double booking (UI-2). Even if two requests slip past the
+// application check, SQLite refuses any active booking that overlaps another one for the same car.
+const TRIGGERS = `
+CREATE TRIGGER IF NOT EXISTS no_overlap_insert
+BEFORE INSERT ON reservations
+WHEN NEW.status IN ('confirmed','picked_up')
+BEGIN
+  SELECT RAISE(ABORT, 'CAR_ALREADY_BOOKED')
+  WHERE EXISTS (SELECT 1 FROM reservations r
+                WHERE r.car_id = NEW.car_id AND r.status IN ('confirmed','picked_up')
+                  AND r.pickup_date < NEW.return_date AND r.return_date > NEW.pickup_date);
+END;
+
+CREATE TRIGGER IF NOT EXISTS no_overlap_update
+BEFORE UPDATE OF pickup_date, return_date, status, car_id ON reservations
+WHEN NEW.status IN ('confirmed','picked_up')
+BEGIN
+  SELECT RAISE(ABORT, 'CAR_ALREADY_BOOKED')
+  WHERE EXISTS (SELECT 1 FROM reservations r
+                WHERE r.id <> NEW.id AND r.car_id = NEW.car_id AND r.status IN ('confirmed','picked_up')
+                  AND r.pickup_date < NEW.return_date AND r.return_date > NEW.pickup_date);
+END;
 `;
 
 function openDb(file = 'data/car_rental.db') {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  const have = db.prepare('PRAGMA table_info(reservations)').all().map((c) => c.name);
+  for (const [col, type] of Object.entries(RESERVATION_COLUMNS)) {
+    if (!have.includes(col)) db.exec(`ALTER TABLE reservations ADD COLUMN ${col} ${type}`);
+  }
+  db.exec(TRIGGERS);
   const addLoc = db.prepare('INSERT OR IGNORE INTO locations (name) VALUES (?)');
   for (const name of LOCATIONS) addLoc.run(name);
   return db;

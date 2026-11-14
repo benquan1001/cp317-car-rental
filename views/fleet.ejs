@@ -20,6 +20,7 @@
         <a class="btn small secondary" href="/staff/fleet/<%= c.id %>/edit">Edit<span class="sr-only"> <%= c.plate %></span></a>
         <% if (c.status === 'active') { %>
         <form method="post" action="/staff/fleet/<%= c.id %>/retire" onsubmit="return confirm('Retire <%= c.plate %>? It will no longer appear in search.')">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn small secondary" type="submit">Retire<span class="sr-only"> <%= c.plate %></span></button>
         </form>
         <% } %>

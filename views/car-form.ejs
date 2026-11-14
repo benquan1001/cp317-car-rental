@@ -3,6 +3,7 @@
   <h1><%= isNew ? 'Add a car' : 'Edit ' + (car.plate || 'car') %></h1>
   <%- include('partials/errors', { errors }) %>
   <form method="post" action="<%= isNew ? '/staff/fleet/new' : '/staff/fleet/' + car.id + '/edit' %>" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <div class="row">
       <div><label for="plate">Plate</label><input id="plate" name="plate" value="<%= car.plate || '' %>" required></div>
       <div><label for="year">Year</label><input id="year" name="year" type="number" value="<%= car.year || '' %>" required></div>

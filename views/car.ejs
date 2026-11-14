@@ -1,0 +1,37 @@
+<%- include('partials/header') %>
+<p class="hint"><a href="/search?location_id=<%= car.location_id %>&amp;pickup=<%= data.pickup || '' %>&amp;return=<%= data.ret || '' %>">&lsaquo; Back to results</a></p>
+<div class="two-col wide-left">
+  <section class="card">
+    <div class="ph big" aria-hidden="true"><%= car.category %></div>
+    <h1><%= car.year %> <%= car.make %> <%= car.model %></h1>
+    <table class="grid specs">
+      <caption class="sr-only">Car details</caption>
+      <tr><th scope="row">Category</th><td><%= car.category %></td><th scope="row">Seats</th><td><%= car.seats %></td></tr>
+      <tr><th scope="row">Transmission</th><td><%= car.transmission %></td><th scope="row">Location</th><td><%= car.location %></td></tr>
+      <tr><th scope="row">Daily rate</th><td>$<%= car.daily_rate.toFixed(2) %></td><th scope="row">Plate</th><td><%= car.plate %></td></tr>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Your reservation</h2>
+    <% if (error) { %><p class="errors" role="alert"><%= error %></p><% } %>
+    <%- include('partials/errors', { errors }) %>
+    <form method="post" action="/reservations" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="car_id" value="<%= car.id %>">
+      <label for="pickup">Pickup date (10:00 at <%= car.location %>)</label>
+      <input id="pickup" name="pickup" type="date" value="<%= data.pickup || '' %>" required>
+      <label for="return">Return date</label>
+      <input id="return" name="return" type="date" value="<%= data.ret || '' %>" required>
+      <% if (datesOk) { %>
+        <table class="grid price">
+          <tr><td>$<%= car.daily_rate.toFixed(2) %> &times; <%= days %> day<%= days === 1 ? '' : 's' %></td><td class="num">$<%= (car.daily_rate * days).toFixed(2) %></td></tr>
+          <tr><th scope="row">Total</th><th class="num" id="total">$<%= (car.daily_rate * days).toFixed(2) %></th></tr>
+        </table>
+        <% if (!available) { %><p class="errors" role="alert">This car is already booked for some of these dates.</p><% } %>
+      <% } %>
+      <p class="hint">Payment is collected at pickup. Free changes until 24 hours before pickup.</p>
+      <button class="btn wide" type="submit" <%= datesOk && !available ? 'disabled' : '' %>>Reserve this car</button>
+    </form>
+  </section>
+</div>
+<%- include('partials/footer') %>

@@ -14,16 +14,17 @@
   <nav aria-label="Main">
     <% if (user.role === 'customer') { %>
       <a href="/search" <%- path.startsWith('/search') ? 'aria-current="page"' : '' %>>Search</a>
-      <span class="soon" title="Built in Sprint 2">My Reservations</span>
+      <a href="/reservations" <%- path.startsWith('/reservations') ? 'aria-current="page"' : '' %>>My Reservations</a>
       <span class="soon" title="Built in Sprint 3">Profile</span>
     <% } else { %>
       <% if (user.role === 'manager') { %><a href="/manager/reports" <%- path.startsWith('/manager/reports') ? 'aria-current="page"' : '' %>>Reports</a><% } %>
       <a href="/staff/fleet" <%- path.startsWith('/staff/fleet') ? 'aria-current="page"' : '' %>>Fleet</a>
-      <span class="soon" title="Built in Sprint 2">Pickups &amp; Returns</span>
+      <a href="/staff/pickups" <%- path.startsWith('/staff/pickups') ? 'aria-current="page"' : '' %>>Pickups &amp; Returns</a>
       <% if (user.role === 'manager') { %><a href="/manager/staff" <%- path.startsWith('/manager/staff') ? 'aria-current="page"' : '' %>>Staff Accounts</a><% } %>
     <% } %>
   </nav>
   <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <span class="who">Hi, <%= user.first_name %></span>
     <button type="submit" class="btn secondary">Log out</button>
   </form>

@@ -3,6 +3,7 @@
   <h1>Create a customer account</h1>
   <%- include('partials/errors', { errors }) %>
   <form method="post" action="/register" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <div class="row">
       <div><label for="first_name">First name</label><input id="first_name" name="first_name" value="<%= values.first_name || '' %>" autocomplete="given-name" required></div>
       <div><label for="last_name">Last name</label><input id="last_name" name="last_name" value="<%= values.last_name || '' %>" autocomplete="family-name" required></div>
