@@ -4,6 +4,9 @@ const { CATEGORIES } = require('./db');
 const { daysBetween } = require('./search');
 
 const ACTIVE = "r.status IN ('confirmed','picked_up','returned')"; // everything except cancelled
+// A car returned early (or late) ends its rental on the day staff marked it returned (ADM-2),
+// not on the booked return date, so reports follow what actually happened at the counter.
+const END = "CASE WHEN r.status = 'returned' AND r.returned_at IS NOT NULL THEN date(r.returned_at, 'localtime') ELSE r.return_date END";
 const addDays = (iso, n) => {
   const [y, m, d] = iso.split('-').map(Number);
   const t = new Date(y, m - 1, d + n);
@@ -13,13 +16,13 @@ const addDays = (iso, n) => {
 // REP-1: one day at a glance
 function dailyReport(db, date) {
   const rows = db.prepare(`
-    SELECT r.*, c.make, c.model, c.category, c.plate, l.name AS location
+    SELECT r.*, ${END} AS end_date, c.make, c.model, c.category, c.plate, l.name AS location
     FROM reservations r JOIN cars c ON c.id = r.car_id JOIN locations l ON l.id = c.location_id
-    WHERE ${ACTIVE} AND r.pickup_date <= ? AND r.return_date >= ?
+    WHERE ${ACTIVE} AND r.pickup_date <= ? AND ${END} >= ?
     ORDER BY r.pickup_date`).all(date, date);
   const pickups = rows.filter((r) => r.pickup_date === date);
-  const returns = rows.filter((r) => r.return_date === date);
-  const active = rows.filter((r) => r.pickup_date <= date && r.return_date > date);
+  const returns = rows.filter((r) => r.end_date === date);
+  const active = rows.filter((r) => r.pickup_date <= date && r.end_date > date);
   const revenue = active.reduce((sum, r) => sum + (r.total_price || 0) / daysBetween(r.pickup_date, r.return_date), 0);
   return { date, pickups, returns, active, revenue: Math.round(revenue * 100) / 100 };
 }
@@ -31,8 +34,8 @@ function usageReport(db, from, to) {
   const cars = db.prepare("SELECT category, COUNT(*) n FROM cars WHERE status = 'active' GROUP BY category").all()
     .reduce((a, r) => ({ ...a, [r.category]: r.n }), {});
   const res = db.prepare(`
-    SELECT c.category, r.pickup_date, r.return_date FROM reservations r JOIN cars c ON c.id = r.car_id
-    WHERE ${ACTIVE} AND r.pickup_date < ? AND r.return_date > ?`).all(endExcl, from);
+    SELECT c.category, r.pickup_date, ${END} AS return_date FROM reservations r JOIN cars c ON c.id = r.car_id
+    WHERE ${ACTIVE} AND r.pickup_date < ? AND ${END} > ?`).all(endExcl, from);
   const rows = CATEGORIES.map((category) => {
     const mine = res.filter((r) => r.category === category);
     const daysRented = mine.reduce((sum, r) => {

@@ -31,7 +31,7 @@ Or register a new customer at `/register`.
 npm test
 ```
 
-Runs 64 automated tests in `test/`, one or more per acceptance criterion in the Product Backlog. Each test name starts with its story ID (for example `UI-2.3`). `SEC-` tests cover the security tasks `INT-` tests run flows that cross modules (booking to staff to reports, account deletion to reports). Every test builds a fresh in-memory database, so tests never touch `data/`.
+Runs 65 automated tests in `test/`, one or more per acceptance criterion in the Product Backlog. Each test name starts with its story ID (for example `UI-2.3`). `SEC-` tests cover the security tasks `INT-` tests run flows that cross modules (booking to staff to reports, account deletion to reports). Every test builds a fresh in-memory database, so tests never touch `data/`.
 
 For the performance check with a 500-car fleet in the real database: `npm run seed -- --cars 500`.
 

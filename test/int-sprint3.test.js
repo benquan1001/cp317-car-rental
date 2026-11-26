@@ -53,3 +53,16 @@ test('INT-4 Sprint 2 feedback: the 24-hour message tells customers which branch 
   const edit = await submit(agent, '/reservations', `/reservations/${id}/edit`, { pickup: day(5), return: day(7) });
   assert.match(edit.text, /call the Waterloo branch at \(519\) 555-0101/);
 });
+
+test('INT-5 a car returned early counts as returned today, not on its booked return date', async () => {
+  const { app, db } = makeApp();
+  const explorer = db.prepare("SELECT r.id, r.return_date FROM reservations r JOIN cars c ON c.id = r.car_id WHERE c.model = 'Explorer' AND r.status = 'picked_up'").get();
+  assert.ok(explorer.return_date > day(0), 'seed: the Explorer is due back later');
+  const { agent: staff } = await loginAs(app, ...ACCOUNTS.staff);
+  await submit(staff, '/staff/pickups', `/staff/reservations/${explorer.id}/return`, { note: 'early' });
+  const { agent: mgr } = await loginAs(app, ...ACCOUNTS.manager);
+  const today = (await mgr.get(`/manager/reports?tab=daily&date=${day(0)}`)).text;
+  assert.match(today, /id="k-returns">1</);
+  const due = (await mgr.get(`/manager/reports?tab=daily&date=${explorer.return_date}`)).text;
+  assert.doesNotMatch(due, /Ford Explorer/, 'not counted again on the booked date');
+});
