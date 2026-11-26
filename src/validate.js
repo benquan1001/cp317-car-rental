@@ -85,4 +85,14 @@ function validateSearch(query, today = localDate()) {
   return { data, errors };
 }
 
-module.exports = { validateRegistration, validateStaff, validateCar, validateSearch };
+// ACC-4: customers can update their name and email
+function validateProfile(body) {
+  const data = { first_name: str(body.first_name), last_name: str(body.last_name), email: str(body.email).toLowerCase() };
+  const errors = [];
+  if (!data.first_name) errors.push('First name is required.');
+  if (!data.last_name) errors.push('Last name is required.');
+  if (!EMAIL_RE.test(data.email)) errors.push('Enter a valid email address.');
+  return { data, errors };
+}
+
+module.exports = { validateRegistration, validateStaff, validateCar, validateSearch, validateProfile };

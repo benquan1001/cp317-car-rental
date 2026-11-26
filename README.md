@@ -1,6 +1,6 @@
 # Car Rental Management System
 
-CP317A group project (Group G50). Sprint 1 built accounts, roles, fleet management, and car search. Sprint 2 adds car details, booking, changing or cancelling a booking, rental history, and staff pickup and return.
+CP317A group project (Group G50). Sprint 1 built accounts, roles, fleet management, and car search. Sprint 2 adds car details, booking, changing or cancelling a booking, rental history, and staff pickup and return. Sprint 3 integrates everything into manager reports, adds a customer profile page with account deletion, and makes the booking flow accessible.
 
 Built with Node.js, Express, EJS templates, and SQLite through Node's built-in `node:sqlite` module, so there is nothing native to compile.
 
@@ -31,7 +31,7 @@ Or register a new customer at `/register`.
 npm test
 ```
 
-Runs 47 automated tests in `test/`, one or more per acceptance criterion in the Product Backlog. Each test name starts with its story ID (for example `UI-2.3`). `SEC-` tests cover the security tasks and `INT-1` runs the whole booking flow end to end. Every test builds a fresh in-memory database, so tests never touch `data/`.
+Runs 64 automated tests in `test/`, one or more per acceptance criterion in the Product Backlog. Each test name starts with its story ID (for example `UI-2.3`). `SEC-` tests cover the security tasks `INT-` tests run flows that cross modules (booking to staff to reports, account deletion to reports). Every test builds a fresh in-memory database, so tests never touch `data/`.
 
 For the performance check with a 500-car fleet in the real database: `npm run seed -- --cars 500`.
 
@@ -56,6 +56,17 @@ For the performance check with a 500-car fleet in the real database: `npm run se
 | ADM-2 Pickup and Return | `/staff/pickups`: verify licence, mark picked up, mark returned with optional notes |
 | Security | CSRF token on every form; sessions stored in SQLite so logins survive a restart |
 
+## Sprint 3 scope
+
+| Story | What works |
+|-------|------------|
+| REP-1 Daily Rentals Report | `/manager/reports?tab=daily`: pickups, returns, active rentals, and daily revenue for any date |
+| REP-2 Car Usage Report | `/manager/reports?tab=usage`: rentals and utilization per category for a date range, with chart and CSV export |
+| REP-3 Customer Preferences Report | `/manager/reports?tab=preferences`: popular categories, rental lengths, and pickup locations, with no customer details |
+| ACC-4 Manage or Delete Profile | `/profile`: edit name and email; delete the account with password confirmation (upcoming bookings are cancelled, personal data is anonymized, rental records are kept for reports) |
+| UI-6 Accessible Booking Flow | Labels on every field, skip link, visible focus, 4.5:1 contrast; axe-core finds no violations and the booking flow works by keyboard alone |
+| Sprint 2 feedback | The 24-hour message names the branch and its phone number |
+
 ## Project layout
 
 ```
@@ -65,6 +76,7 @@ src/auth.js          password hashing, lockout, role middleware
 src/db.js            SQLite schema
 src/search.js        availability query
 src/reservations.js  booking, change, cancel, and cutoff rules
+src/reports.js       daily, usage, and preferences reports
 src/csrf.js          CSRF protection for every form
 src/sessionStore.js  SQLite-backed session store
 src/validate.js      server-side input validation

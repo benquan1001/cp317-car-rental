@@ -4,14 +4,16 @@ const express = require('express');
 const session = require('express-session');
 const { openDb, CATEGORIES, TRANSMISSIONS } = require('./db');
 const {
-  hashPassword, attemptLogin, requireLogin, requireRole, HOME_BY_ROLE,
+  hashPassword, checkPassword, attemptLogin, requireLogin, requireRole, HOME_BY_ROLE,
 } = require('./auth');
-const { validateRegistration, validateStaff, validateCar, validateSearch } = require('./validate');
+const { validateRegistration, validateStaff, validateCar, validateSearch, validateProfile } = require('./validate');
 const { searchAvailableCars, daysBetween } = require('./search');
 const { SqliteSessionStore } = require('./sessionStore');
 const { csrfProtection } = require('./csrf');
 const R = require('./reservations');
 const { localDate } = require('./dates');
+const REP = require('./reports');
+const crypto = require('crypto');
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // ACC-2: idle sessions end after 30 minutes
 
@@ -71,7 +73,7 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
   /* ---------- ACC-2 Login and Logout ---------- */
   app.get('/login', (req, res) => {
     if (req.session.user) return res.redirect(HOME_BY_ROLE[req.session.user.role]);
-    res.render('login', { title: 'Log in', error: null, email: '', next: req.query.next || '' });
+    res.render('login', { title: 'Log in', error: null, email: '', next: req.query.next || '', deleted: req.query.deleted === '1' });
   });
 
   app.post('/login', (req, res, next) => {
@@ -177,8 +179,30 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
   /* ---------- ACC-3 Role-Based Access (manager only) ---------- */
   const managerOnly = requireRole('manager');
 
-  // Reports are built in Sprint 3; the route exists now so access rules can be tested.
-  app.get('/manager/reports', managerOnly, (req, res) => res.render('reports', { title: 'Reports' }));
+  /* ---------- REP-1, REP-2, REP-3 Manager reports ---------- */
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const range = (q) => {
+    const from = ISO.test(q.from || '') ? q.from : localDate(-30);
+    const to = ISO.test(q.to || '') ? q.to : localDate(30);
+    return from <= to ? { from, to, error: null } : { from, to, error: 'The start date must be on or before the end date.' };
+  };
+  app.get('/manager/reports', managerOnly, (req, res) => {
+    const tab = ['daily', 'usage', 'preferences'].includes(req.query.tab) ? req.query.tab : 'daily';
+    const view = { title: 'Reports', tab, error: null };
+    if (tab === 'daily') {
+      view.daily = REP.dailyReport(db, ISO.test(req.query.date || '') ? req.query.date : localDate());
+    } else {
+      const r = range(req.query);
+      Object.assign(view, { from: r.from, to: r.to, error: r.error });
+      if (!r.error) view[tab] = tab === 'usage' ? REP.usageReport(db, r.from, r.to) : REP.preferencesReport(db, r.from, r.to);
+    }
+    res.render('reports', view);
+  });
+  app.get('/manager/reports/usage.csv', managerOnly, (req, res) => {
+    const r = range(req.query);
+    if (r.error) return res.status(400).type('text').send(r.error);
+    res.type('text/csv').attachment(`car-usage-${r.from}-to-${r.to}.csv`).send(REP.toCsv(REP.usageReport(db, r.from, r.to)));
+  });
 
   const staffPage = (res, status, values, errors) => res.status(status).render('staff', {
     title: 'Staff accounts',
@@ -267,7 +291,7 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
   app.post('/reservations/:id/edit', customerOnly, (req, res) => {
     const r = ownReservation(req);
     if (!r) return res.status(404).render('notfound', { title: 'Not found' });
-    if (!R.canChange(r)) return editPage(res, 409, r, { pickup: r.pickup_date, ret: r.return_date }, ['This reservation can no longer be changed online because pickup is less than 24 hours away.']);
+    if (!R.canChange(r)) return editPage(res, 409, r, { pickup: r.pickup_date, ret: r.return_date }, [`This reservation can no longer be changed online because pickup is less than 24 hours away. Please call the ${r.location} branch at ${r.branch_phone}.`]);
     const { data, errors } = validateSearch({ location_id: 1, pickup: req.body.pickup, return: req.body.return });
     if (errors.length) return editPage(res, 400, r, { pickup: req.body.pickup, ret: req.body.return }, errors);
     try {
@@ -284,7 +308,7 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
     const r = ownReservation(req);
     if (!r) return res.status(404).render('notfound', { title: 'Not found' });
     if (!R.canChange(r)) {
-      flash(req, `${R.number(r.id)} can no longer be cancelled online because pickup is less than 24 hours away. Please call the branch.`);
+      flash(req, `${R.number(r.id)} can no longer be cancelled online because pickup is less than 24 hours away. Please call the ${r.location} branch at ${r.branch_phone}.`);
       return res.redirect('/reservations');
     }
     db.prepare(`UPDATE reservations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(r.id);
@@ -326,6 +350,49 @@ function createApp({ dbFile, db = openDb(dbFile), sessionSecret = process.env.SE
                 WHERE id = ?`).run(note(req.body.note), r.id);
     flash(req, `${R.number(r.id)} returned. The car is available again.`);
     res.redirect('/staff/pickups');
+  });
+
+  /* ---------- ACC-4 Manage or Delete Profile ---------- */
+  const me = (req) => db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.user.id);
+  const profilePage = (res, status, values, errors, deleteError = null) => res.status(status).render('profile', {
+    title: 'Profile', values, errors, deleteError,
+    active: db.prepare("SELECT COUNT(*) n FROM reservations WHERE customer_id = ? AND status = 'picked_up'").get(res.locals.user.id).n,
+    upcoming: db.prepare("SELECT COUNT(*) n FROM reservations WHERE customer_id = ? AND status = 'confirmed'").get(res.locals.user.id).n,
+  });
+
+  app.get('/profile', customerOnly, (req, res) => profilePage(res, 200, me(req), []));
+
+  app.post('/profile', customerOnly, (req, res) => {
+    const { data, errors } = validateProfile(req.body);
+    if (!errors.length && db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').get(data.email, req.session.user.id)) {
+      errors.push('An account with this email already exists.');
+    }
+    if (errors.length) return profilePage(res, 400, { ...me(req), ...data }, errors);
+    db.prepare('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
+      .run(data.first_name, data.last_name, data.email, req.session.user.id);
+    req.session.user.first_name = data.first_name;
+    flash(req, 'Your details were saved.');
+    res.redirect('/profile');
+  });
+
+  // Deleting removes personal data but keeps anonymized reservation rows so manager reports stay accurate.
+  app.post('/profile/delete', customerOnly, (req, res, next) => {
+    const user = me(req);
+    if (!checkPassword(String(req.body.password || ''), user.password_hash)) {
+      return profilePage(res, 400, user, [], 'Your password was not correct, so your account was not deleted.');
+    }
+    const active = db.prepare("SELECT 1 FROM reservations WHERE customer_id = ? AND status = 'picked_up'").get(user.id);
+    if (active) return profilePage(res, 409, user, [], 'You have a car out on rental. You can delete your account after it is returned.');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare("UPDATE reservations SET status = 'cancelled', updated_at = datetime('now') WHERE customer_id = ? AND status = 'confirmed'").run(user.id);
+      db.prepare(`UPDATE users SET first_name = 'Deleted', last_name = 'customer', email = ?, licence_no = NULL,
+                  password_hash = ?, consent_at = NULL, failed_attempts = 0, locked_until = NULL, deleted_at = datetime('now')
+                  WHERE id = ?`).run(`deleted-${user.id}@removed.invalid`, hashPassword(crypto.randomBytes(24).toString('hex')), user.id);
+      db.prepare('DELETE FROM sessions WHERE sess LIKE ?').run(`%"id":${user.id},%`);
+      db.exec('COMMIT');
+    } catch (err) { db.exec('ROLLBACK'); return next(err); }
+    req.session.destroy(() => { res.clearCookie('connect.sid'); res.redirect('/login?deleted=1'); });
   });
 
   app.use((req, res) => res.status(404).render('notfound', { title: 'Not found' }));

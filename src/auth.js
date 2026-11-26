@@ -16,7 +16,7 @@ const HOME_BY_ROLE = { customer: '/search', staff: '/staff/fleet', manager: '/ma
  */
 function attemptLogin(db, email, password, now = Date.now()) {
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').trim());
-  if (!user) return { error: GENERIC_LOGIN_ERROR };
+  if (!user || user.deleted_at) return { error: GENERIC_LOGIN_ERROR };
 
   if (user.locked_until && user.locked_until > now) {
     const mins = Math.ceil((user.locked_until - now) / 60000);

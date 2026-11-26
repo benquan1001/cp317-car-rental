@@ -1,8 +1,93 @@
 <%- include('partials/header') %>
-<section class="card">
-  <h1>Reports</h1>
-  <p>Daily rentals, car usage, and customer preference reports are scheduled for Sprint 3 (REP-1, REP-2, REP-3).</p>
-  <p>In Sprint 1 this page exists so that manager-only access can be tested.</p>
-  <a class="btn secondary" href="/manager/staff">Manage staff accounts</a>
-</section>
+<h1>Reports</h1>
+<p class="tabs" role="navigation" aria-label="Report type">
+  <a href="/manager/reports?tab=daily" <%- tab === 'daily' ? 'aria-current="page"' : '' %>>Daily Rentals</a>
+  <a href="/manager/reports?tab=usage" <%- tab === 'usage' ? 'aria-current="page"' : '' %>>Car Usage</a>
+  <a href="/manager/reports?tab=preferences" <%- tab === 'preferences' ? 'aria-current="page"' : '' %>>Customer Preferences</a>
+</p>
+
+<% if (tab === 'daily') { const d = daily; %>
+  <form class="filter-row" method="get" action="/manager/reports">
+    <input type="hidden" name="tab" value="daily">
+    <div><label for="date">Date</label><input id="date" name="date" type="date" value="<%= d.date %>"></div>
+    <button class="btn" type="submit">Show</button>
+  </form>
+  <div class="kpis" role="list">
+    <div class="kpi" role="listitem"><span class="kpi-n" id="k-pickups"><%= d.pickups.length %></span><span>Pickups</span></div>
+    <div class="kpi" role="listitem"><span class="kpi-n" id="k-returns"><%= d.returns.length %></span><span>Returns</span></div>
+    <div class="kpi" role="listitem"><span class="kpi-n" id="k-active"><%= d.active.length %></span><span>Active rentals</span></div>
+    <div class="kpi" role="listitem"><span class="kpi-n" id="k-revenue">$<%= d.revenue.toFixed(2) %></span><span>Expected revenue</span></div>
+  </div>
+  <% [['Pickups', d.pickups], ['Returns', d.returns]].forEach(function (pair) { %>
+    <h2><%= pair[0] %> on <%= d.date %></h2>
+    <table class="grid">
+      <caption class="sr-only"><%= pair[0] %></caption>
+      <thead><tr><th scope="col">Reservation</th><th scope="col">Car</th><th scope="col">Category</th><th scope="col">Location</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+      <% if (!pair[1].length) { %><tr><td colspan="5">None.</td></tr><% } %>
+      <% pair[1].forEach(function (r) { %>
+        <tr><td><%= resNumber(r.id) %></td><td><%= r.make %> <%= r.model %> (<%= r.plate %>)</td><td><%= r.category %></td><td><%= r.location %></td><td><%= statusLabel[r.status] %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+  <% }) %>
+  <p class="hint">Expected revenue is each active rental&rsquo;s total price divided by its number of days.</p>
+<% } else { %>
+  <form class="filter-row" method="get" action="/manager/reports">
+    <input type="hidden" name="tab" value="<%= tab %>">
+    <div><label for="from">From</label><input id="from" name="from" type="date" value="<%= from %>"></div>
+    <div><label for="to">To</label><input id="to" name="to" type="date" value="<%= to %>"></div>
+    <button class="btn" type="submit">Show</button>
+    <% if (tab === 'usage' && !error) { %><a class="btn secondary" href="/manager/reports/usage.csv?from=<%= from %>&amp;to=<%= to %>">Export CSV</a><% } %>
+  </form>
+  <% if (error) { %><p class="errors" role="alert"><%= error %></p><% } %>
+
+  <% if (tab === 'usage' && locals.usage) { const u = usage; const W = 520, BW = 70, H = 200; %>
+    <div class="two-col wide-left">
+      <section class="card">
+        <h2>Utilization by category</h2>
+        <svg role="img" aria-labelledby="chart-t" viewBox="0 0 <%= W %> <%= H + 50 %>" width="100%">
+          <title id="chart-t">Utilization by category: <%= u.rows.map(function (r) { return r.category + ' ' + r.utilization + '%'; }).join(', ') %></title>
+          <line x1="40" y1="10" x2="40" y2="<%= H + 10 %>" stroke="#4a5360"/><line x1="40" y1="<%= H + 10 %>" x2="<%= W %>" y2="<%= H + 10 %>" stroke="#4a5360"/>
+          <% [0, 50, 100].forEach(function (t) { %><text x="34" y="<%= H + 14 - t * H / 100 %>" text-anchor="end" font-size="12" fill="#4a5360"><%= t %>%</text><% }) %>
+          <% u.rows.forEach(function (r, i) { const h = Math.max(1, r.utilization * H / 100); const x = 60 + i * (BW + 26); %>
+            <rect x="<%= x %>" y="<%= H + 10 - h %>" width="<%= BW %>" height="<%= h %>" fill="#1d4ed8"/>
+            <text x="<%= x + BW / 2 %>" y="<%= H + 4 - h %>" text-anchor="middle" font-size="12" fill="#1b1f24"><%= r.utilization %>%</text>
+            <text x="<%= x + BW / 2 %>" y="<%= H + 30 %>" text-anchor="middle" font-size="13" fill="#1b1f24"><%= r.category %></text>
+          <% }) %>
+        </svg>
+      </section>
+      <section class="card">
+        <h2>Summary (<%= u.days %> days)</h2>
+        <table class="grid" id="usage-table">
+          <caption class="sr-only">Car usage by category</caption>
+          <thead><tr><th scope="col">Category</th><th scope="col">Cars</th><th scope="col">Rentals</th><th scope="col">Days rented</th><th scope="col">Util.</th></tr></thead>
+          <tbody>
+          <% u.rows.forEach(function (r) { %><tr><td><%= r.category %></td><td><%= r.cars %></td><td><%= r.rentals %></td><td><%= r.daysRented %></td><td><%= r.utilization %>%</td></tr><% }) %>
+          </tbody>
+        </table>
+        <p class="hint">Utilization = days rented &divide; (cars &times; days in range).</p>
+      </section>
+    </div>
+  <% } %>
+
+  <% if (tab === 'preferences' && locals.preferences) { const p = preferences; %>
+    <p><strong><%= p.total %></strong> bookings with pickup between <%= p.from %> and <%= p.to %>. Figures are totals only; no customer can be identified.</p>
+    <div class="three-col">
+      <% [['Categories', p.categories], ['Rental length', p.lengths], ['Pickup location', p.locations]].forEach(function (pair) { %>
+        <section class="card">
+          <h2><%= pair[0] %></h2>
+          <table class="grid">
+            <caption class="sr-only"><%= pair[0] %></caption>
+            <thead><tr><th scope="col"><%= pair[0] %></th><th scope="col">Bookings</th><th scope="col">Share</th></tr></thead>
+            <tbody>
+            <% if (!pair[1].length) { %><tr><td colspan="3">No bookings in this range.</td></tr><% } %>
+            <% pair[1].forEach(function (r) { %><tr><td><%= r.label %></td><td><%= r.n %></td><td><%= r.pct %>%</td></tr><% }) %>
+            </tbody>
+          </table>
+        </section>
+      <% }) %>
+    </div>
+  <% } %>
+<% } %>
 <%- include('partials/footer') %>

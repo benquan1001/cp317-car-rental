@@ -15,7 +15,7 @@
     <% if (user.role === 'customer') { %>
       <a href="/search" <%- path.startsWith('/search') ? 'aria-current="page"' : '' %>>Search</a>
       <a href="/reservations" <%- path.startsWith('/reservations') ? 'aria-current="page"' : '' %>>My Reservations</a>
-      <span class="soon" title="Built in Sprint 3">Profile</span>
+      <a href="/profile" <%- path.startsWith('/profile') ? 'aria-current="page"' : '' %>>Profile</a>
     <% } else { %>
       <% if (user.role === 'manager') { %><a href="/manager/reports" <%- path.startsWith('/manager/reports') ? 'aria-current="page"' : '' %>>Reports</a><% } %>
       <a href="/staff/fleet" <%- path.startsWith('/staff/fleet') ? 'aria-current="page"' : '' %>>Fleet</a>

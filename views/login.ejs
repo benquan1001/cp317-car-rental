@@ -2,6 +2,7 @@
 <div class="two-col">
   <section class="card">
     <h1>Log in</h1>
+    <% if (locals.deleted) { %><p class="flash" role="status">Your account and personal details have been deleted.</p><% } %>
     <% if (error) { %><p class="errors" role="alert"><%= error %></p><% } %>
     <form method="post" action="/login" novalidate>
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">

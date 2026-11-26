@@ -6,6 +6,8 @@ const CATEGORIES = ['Economy', 'Compact', 'SUV', 'Van', 'Luxury'];
 const TRANSMISSIONS = ['Automatic', 'Manual'];
 const ROLES = ['customer', 'staff', 'manager'];
 const LOCATIONS = ['Waterloo', 'Kitchener', 'Mississauga'];
+// Fictional 555 numbers for the demo branches
+const BRANCH_PHONES = { Waterloo: '(519) 555-0101', Kitchener: '(519) 555-0102', Mississauga: '(905) 555-0103' };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -111,8 +113,16 @@ function openDb(file = 'data/car_rental.db') {
     if (!have.includes(col)) db.exec(`ALTER TABLE reservations ADD COLUMN ${col} ${type}`);
   }
   db.exec(TRIGGERS);
+  // Sprint 3: account deletion (ACC-4) and branch phone numbers for the 24-hour message (PO feedback)
+  const addCol = (table, col, type) => {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  };
+  addCol('users', 'deleted_at', 'TEXT');
+  addCol('locations', 'phone', 'TEXT');
   const addLoc = db.prepare('INSERT OR IGNORE INTO locations (name) VALUES (?)');
   for (const name of LOCATIONS) addLoc.run(name);
+  const setPhone = db.prepare('UPDATE locations SET phone = ? WHERE name = ? AND phone IS NULL');
+  for (const [name, phone] of Object.entries(BRANCH_PHONES)) setPhone.run(phone, name);
   return db;
 }
 

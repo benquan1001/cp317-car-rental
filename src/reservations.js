@@ -60,7 +60,7 @@ function changeDates(db, res, pickup, ret) {
 }
 
 const RES_SELECT = `
-  SELECT r.*, c.make, c.model, c.year, c.category, c.plate, c.daily_rate, l.name AS location,
+  SELECT r.*, c.make, c.model, c.year, c.category, c.plate, c.daily_rate, l.name AS location, l.phone AS branch_phone,
          u.first_name, u.last_name, u.licence_no
   FROM reservations r
   JOIN cars c ON c.id = r.car_id

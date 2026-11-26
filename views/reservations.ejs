@@ -25,7 +25,7 @@
             <button class="btn small secondary" type="submit">Cancel<span class="sr-only"> <%= resNumber(r.id) %></span></button>
           </form>
         <% } else if (r.status === 'confirmed') { %>
-          <span class="hint">Within 24 h of pickup</span>
+          <span class="hint">Within 24 h of pickup. To change it, call <%= r.location %>: <%= r.branch_phone %></span>
         <% } %>
       </td>
       <% } %>

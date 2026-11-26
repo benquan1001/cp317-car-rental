@@ -81,3 +81,15 @@ form.inline input { width: 190px; padding: 5px 8px; }
 h2 { margin-top: 24px; }
 .late { color: var(--err); }
 button[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* Sprint 3 */
+.filter-row { display: flex; gap: 14px; align-items: flex-end; margin: 8px 0 18px; flex-wrap: wrap; }
+.filter-row label { margin-top: 0; }
+.filter-row .btn { margin: 0; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 8px; }
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; color: var(--muted); }
+.kpi-n { font-size: 1.8rem; font-weight: 800; color: var(--ink); }
+.three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.danger-zone { border-color: #e9b4b4; }
+.btn.danger { background: #b91c1c; border-color: #b91c1c; }
+.btn.danger:hover { background: #8f1515; border-color: #8f1515; }
