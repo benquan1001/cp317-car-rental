@@ -1,14 +1,21 @@
 # Car Rental Management System
 
-CP317A group project (Group G50). Sprint 1 built accounts, roles, fleet management, and car search. Sprint 2 adds car details, booking, changing or cancelling a booking, rental history, and staff pickup and return. Sprint 3 integrates everything into manager reports, adds a customer profile page with account deletion, and makes the booking flow accessible.
+CP317A group project (Group G50). Sprint 1 built accounts, roles, fleet management, and car search. Sprint 2 adds car details, booking, changing or cancelling a booking, rental history, and staff pickup and return. Sprint 3 integrates everything into manager reports, adds a customer profile page with account deletion, and makes the booking flow accessible. This is the final release submitted for the course.
 
 Built with Node.js, Express, EJS templates, and SQLite through Node's built-in `node:sqlite` module, so there is nothing native to compile.
 
+## Requirements
+
+- Node.js 22.13 or newer (check with `node -v`; download the LTS from https://nodejs.org). No database server is needed: SQLite is built into Node.
+- Any modern browser (Chrome, Edge, Firefox, Safari).
+- Works on Windows, macOS, and Linux.
+
 ## Run it
 
-Requires Node.js 22.13 or newer (check with `node -v`). Node prints an "ExperimentalWarning: SQLite" line on start; that is expected.
+Node prints an "ExperimentalWarning: SQLite" line on start; that is expected.
 
 ```bash
+cd car-rental
 npm install
 npm run seed      # creates data/car_rental.db with demo data
 npm start         # http://localhost:3000
@@ -31,7 +38,9 @@ Or register a new customer at `/register`.
 npm test
 ```
 
-Runs 65 automated tests in `test/`, one or more per acceptance criterion in the Product Backlog. Each test name starts with its story ID (for example `UI-2.3`). `SEC-` tests cover the security tasks `INT-` tests run flows that cross modules (booking to staff to reports, account deletion to reports). Every test builds a fresh in-memory database, so tests never touch `data/`.
+Runs 65 automated tests in `test/`, one or more per acceptance criterion in the Product Backlog. Each test name starts with its story ID (for example `UI-2.3`). `SEC-` tests cover the security tasks, and `INT-` tests run flows that cross modules (booking to staff to reports, account deletion to reports). Every test builds a fresh in-memory database, so tests never touch `data/`.
+
+To reset the demo data at any time, stop the server and run `npm run seed` again.
 
 For the performance check with a 500-car fleet in the real database: `npm run seed -- --cars 500`.
 
@@ -88,6 +97,8 @@ testkit/helpers.js   shared test setup
 ```
 
 ## Configuration
+
+Settings are optional. To change them, copy `.env.example` to `.env` and edit it; `npm start` and `npm run seed` read it automatically.
 
 | Variable         | Default               | Purpose |
 |------------------|-----------------------|---------|
